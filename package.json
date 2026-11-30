@@ -1,0 +1,32 @@
+{
+  "name": "memoria-agent",
+  "version": "0.1.0",
+  "description": "Set up Memoria long-term memory for Claude Code, Cursor and Claude Desktop, with credit-friendly Claude Code hooks.",
+  "type": "module",
+  "bin": {
+    "memoria-agent": "bin/memoria-agent.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "keywords": [
+    "memoria",
+    "mcp",
+    "claude-code",
+    "cursor",
+    "memory"
+  ],
+  "homepage": "https://www.memoriaagent.site/docs",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/thervee/memoria-agent.git"
+  }
+}

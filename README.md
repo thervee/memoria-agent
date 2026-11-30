@@ -1,0 +1,116 @@
+# memoria-agent
+
+Gives Claude Code, Cursor and Claude Desktop a long-term memory using
+[Memoria](https://www.memoriaagent.site/docs).
+
+```
+npx memoria-agent init
+```
+
+## What it does
+
+- **Claude Code**: adds two hooks to your user settings (`~/.claude/settings.json`):
+  - when a session starts, it looks up what you saved before about the project and adds a short
+    digest to the session;
+  - when a session ends, it saves a short summary of the session as a private memory
+    (topic `project/<folder-name>`).
+- **Claude Code, Cursor and Claude Desktop**: adds a `memoria` MCP server so the agent can use
+  Memoria's tools (`find_memory`, `save_memory`, ...) itself.
+
+Every client runs the local `memoria-agent mcp` command, which reads your key from
+`~/.memoria/config.json` and forwards requests to `https://www.memoriaagent.site/mcp`.
+Your key is never copied into Claude, Cursor or Desktop config files.
+
+## What it costs
+
+`find_memory`, `list_memories` and `save_memory` each cost 1 action. 1 credit = 2 actions =
+10,000 $MEMORIA. New accounts get 10 starter credits (20 actions).
+
+**By default each Claude Code session costs 1 credit (2 actions):** one search when it starts,
+one save when it ends.
+
+- Resuming, clearing or compacting a session reuses the last digest (cached for 6 hours in
+  `~/.memoria/cache`) instead of searching again.
+- Nothing is saved for empty or trivial sessions, and a session is never saved twice.
+- Nothing is charged when no key is set.
+- It does not hook Claude Code's `Stop` event, which fires after every reply.
+- Checking your balance (`get_balance`) is free; the start digest shows your actions left.
+
+## Get a key
+
+Sign up at [memoriaagent.site](https://www.memoriaagent.site/docs) to get your own key
+(`mem_...`). The public demo keys on the docs page are read-only and can't save anything, so
+`init` refuses them.
+
+## Set up
+
+```
+npx memoria-agent init
+```
+
+It asks for your key (or reads `MEMORIA_API_KEY`) and sets up every client it finds:
+Claude Code (`~/.claude`), Cursor (`~/.cursor`) and Claude Desktop. Options:
+
+| Option | What it does |
+| --- | --- |
+| `--dry-run` | Shows what would change, writes nothing |
+| `--claude-code`, `--cursor`, `--claude-desktop` | Set up only these clients |
+| `--all` | Set up all three, even if their folders don't exist yet |
+| `--prompt-recall` | Also search Memoria when you send a request (see below) |
+
+Before changing a file it saves a copy next to it (`settings.json.memoria-bak`). It leaves files
+it can't read alone, and running it again doesn't add duplicates.
+
+The hooks run the installed `memoria-agent` command (not `npx`, which is too slow for hooks). If
+`memoria-agent` isn't installed globally, `init` puts a copy in `~/.memoria/app` and points the
+hooks there. To use a global install instead, run `npm install -g memoria-agent` and then
+`memoria-agent init` again.
+
+After setting up Claude Desktop, fully quit and reopen it.
+
+## Prompt recall (optional, costs more)
+
+```
+npx memoria-agent init --prompt-recall
+```
+
+This also searches Memoria when you send a real request. It runs **at most once per session**
+by default (1 extra action) and skips short replies like "ok", "thanks" or "continue". So a
+session can cost up to 3 actions instead of 2. Run `init` again without the flag to turn it off.
+
+## Your key
+
+The key is stored only in `~/.memoria/config.json` (`%USERPROFILE%\.memoria\config.json` on
+Windows), readable only by you (mode 0600) on macOS and Linux:
+
+```json
+{ "url": "https://www.memoriaagent.site", "apiKey": "mem_..." }
+```
+
+`MEMORIA_API_KEY` and `MEMORIA_URL` environment variables override the file. `init`, `status`
+and the hooks never print the full key.
+
+Before anything is sent to Memoria (and in anything the hooks print), known secret patterns
+such as API keys, tokens, JWTs and private keys are replaced with `[REDACTED]`. This is
+pattern-based: it catches common formats, **not every possible secret**. Don't paste secrets
+into sessions you don't want summarised.
+
+## Other commands
+
+```
+memoria-agent status        # key (masked), URL and which clients are set up
+memoria-agent uninstall     # remove the hooks and MCP entries this tool added (--dry-run to preview)
+```
+
+`uninstall` leaves `~/.memoria/config.json` (your key) in place. Delete the `~/.memoria` folder
+yourself if you want it gone.
+
+Set `MEMORIA_DEBUG=1` to see hook errors on stderr. Hooks always exit 0, so they never block
+Claude Code.
+
+## Links
+
+- Memoria docs: https://www.memoriaagent.site/docs
+- Claude Code hooks: https://code.claude.com/docs/en/hooks
+
+Needs Node.js 20 or newer. No dependencies.

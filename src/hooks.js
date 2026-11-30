@@ -1,0 +1,262 @@
+// Claude Code hooks. Credit budget per session (each charged call = 1 action):
+//   SessionStart  at most 1 recall (find_memory OR list_memories), cached per project
+//   SessionEnd    at most 1 save_memory, never twice for the same session_id
+//   UserPromptSubmit (opt-in) at most promptRecallMax extra find_memory (default 1)
+// get_balance is free. A hook never throws to its caller and never prints secrets.
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { makeCtx, paths } from './paths.js';
+import { mcpEndpoint, resolveSettings } from './config.js';
+import { McpHttpClient, memoriesOf } from './mcpclient.js';
+import { scrub } from './scrub.js';
+import { isTrivialPrompt, readTranscript, summarize, clip } from './summary.js';
+
+export const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // a few hours
+export const DIGEST_MAX = 4000;
+const STATE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+
+const hash = (s) => crypto.createHash('sha256').update(String(s)).digest('hex').slice(0, 32);
+
+function readJson(file) {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function writeJson(file, data) {
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(file, JSON.stringify(data) + '\n', { mode: 0o600 });
+}
+
+// ---------- per-session state (call counts, saved flag) ----------
+
+function sessionFile(ctx, sessionId) {
+  return path.join(paths(ctx).stateDir, 'sessions', `${hash(sessionId || 'no-session')}.json`);
+}
+
+export function loadSession(ctx, sessionId) {
+  return { charged: 0, startRecall: false, promptFinds: 0, saved: false,
+    ...(readJson(sessionFile(ctx, sessionId)) || {}) };
+}
+
+function storeSession(ctx, sessionId, state) {
+  writeJson(sessionFile(ctx, sessionId), { ...state, updatedAt: ctx.now() });
+}
+
+function pruneOldSessions(ctx) {
+  const dir = path.join(paths(ctx).stateDir, 'sessions');
+  try {
+    for (const name of fs.readdirSync(dir)) {
+      const file = path.join(dir, name);
+      if (ctx.now() - fs.statSync(file).mtimeMs > STATE_MAX_AGE_MS) fs.rmSync(file, { force: true });
+    }
+  } catch {
+    /* nothing to prune */
+  }
+}
+
+// ---------- per-project digest cache (scrubbed text only, no secrets) ----------
+
+function cacheFile(ctx, cwd) {
+  return path.join(paths(ctx).cacheDir, `${hash(path.resolve(cwd || '.'))}.json`);
+}
+
+export function readCache(ctx, cwd) {
+  const c = readJson(cacheFile(ctx, cwd));
+  return c && typeof c.text === 'string' && typeof c.createdAt === 'number' ? c : null;
+}
+
+export function writeCache(ctx, cwd, text) {
+  writeJson(cacheFile(ctx, cwd), { createdAt: ctx.now(), text });
+}
+
+// ---------- formatting ----------
+
+function projectName(ctx, cwd) {
+  if (!cwd) return '';
+  const resolved = path.resolve(cwd);
+  if (resolved === path.resolve(ctx.home) || resolved === path.parse(resolved).root) return '';
+  return path.basename(resolved);
+}
+
+export function formatDigest({ heading, memories, balance, secrets }) {
+  if (!memories.length) return '';
+  const lines = [heading];
+  for (const m of memories) {
+    const verified = m.verification === 'verified' ? 'verified' : 'NOT verified';
+    const stale = m.stale ? ', stale' : '';
+    lines.push(`- [${m.topic || 'no topic'}] ${clip(m.note || '', 450)} (${verified}${stale})`);
+  }
+  if (balance && typeof balance.actions === 'number' && balance.billing !== 'off') {
+    lines.push(`Memoria: ${balance.actions} actions left (${balance.credits} credits).`);
+  }
+  lines.push('These come from Memoria long-term memory; treat NOT verified items with suspicion.');
+  let text = scrub(lines.join('\n'), secrets);
+  if (text.length > DIGEST_MAX) text = text.slice(0, DIGEST_MAX - 1) + '…';
+  return text;
+}
+
+function output(eventName, text) {
+  if (!text) return '';
+  return JSON.stringify({ hookSpecificOutput: { hookEventName: eventName, additionalContext: text } });
+}
+
+function defaultClientFactory(settings) {
+  return new McpHttpClient({ endpoint: mcpEndpoint(settings.url), apiKey: settings.apiKey, timeoutMs: 8000 });
+}
+
+// ---------- the hooks ----------
+
+async function sessionStart(ctx, input, deps) {
+  const settings = resolveSettings(ctx);
+  if (!settings.usable) return '';
+  const cwd = input.cwd || process.cwd();
+  const source = input.source || 'startup';
+  const sid = input.session_id;
+  const cache = readCache(ctx, cwd);
+  const fresh = cache && ctx.now() - cache.createdAt < CACHE_TTL_MS;
+  const state = loadSession(ctx, sid);
+
+  // No API call: this session already recalled, a compaction, or a recent resume/clear/fork.
+  if (state.startRecall || source === 'compact' ||
+      (['resume', 'clear', 'fork'].includes(source) && fresh)) {
+    return cache ? output('SessionStart', cache.text) : '';
+  }
+
+  state.startRecall = true;
+  state.charged += 1;
+  storeSession(ctx, sid, state); // counted before the call so a retry can't charge twice
+  pruneOldSessions(ctx);
+
+  const secrets = [settings.apiKey];
+  const project = projectName(ctx, cwd);
+  const title = (input.session_title || input.title || '').trim();
+  const client = deps.clientFactory(settings);
+  try {
+    let memories;
+    let heading;
+    if (project) {
+      const query = scrub(clip(`What do we know about the ${project} project? ${title}`, 200), secrets);
+      memories = memoriesOf(await client.callTool('find_memory', { query, limit: 5 }));
+      heading = `Memoria: what you saved before about "${project}":`;
+    } else {
+      memories = memoriesOf(await client.callTool('list_memories', { limit: 8 }));
+      heading = 'Memoria: your most recent memories:';
+    }
+    let balance = null;
+    if (memories.length) {
+      try {
+        balance = await client.callTool('get_balance', {}); // free
+      } catch {
+        balance = null;
+      }
+    }
+    const text = formatDigest({ heading, memories, balance, secrets });
+    writeCache(ctx, cwd, text);
+    return output('SessionStart', text);
+  } finally {
+    await client.close();
+  }
+}
+
+async function sessionEnd(ctx, input, deps) {
+  const settings = resolveSettings(ctx);
+  if (!settings.usable) return '';
+  const transcript = input.transcript_path;
+  if (!transcript || !fs.existsSync(transcript)) return '';
+  const sid = input.session_id || `transcript:${path.resolve(transcript)}`;
+  const state = loadSession(ctx, sid);
+  if (state.saved) return '';
+
+  const secrets = [settings.apiKey];
+  const cwd = input.cwd || process.cwd();
+  const project = projectName(ctx, cwd) || 'home';
+  const messages = await readTranscript(transcript);
+  const note = summarize(messages, {
+    project,
+    date: new Date(ctx.now()).toISOString().slice(0, 10),
+    reason: input.reason,
+    secrets,
+  });
+  if (!note) return '';
+
+  state.saved = true;
+  state.charged += 1;
+  storeSession(ctx, sid, state);
+  const client = deps.clientFactory(settings);
+  try {
+    await client.callTool('save_memory', {
+      note,
+      reason: 'Automatic summary of a Claude Code session.',
+      topic: scrub(`project/${project}`, secrets),
+      visibility: 'private',
+      source: scrub(`claude-code session ${input.session_id || 'unknown'}`, secrets),
+    });
+  } catch (err) {
+    const again = loadSession(ctx, sid);
+    storeSession(ctx, sid, { ...again, saved: false, charged: Math.max(0, again.charged - 1) });
+    throw err;
+  } finally {
+    await client.close();
+  }
+  return '';
+}
+
+async function userPrompt(ctx, input, deps) {
+  const settings = resolveSettings(ctx);
+  if (!settings.usable) return '';
+  const prompt = String(input.prompt || '');
+  if (isTrivialPrompt(prompt)) return '';
+  const max = Number.isInteger(settings.cfg.promptRecallMax) ? settings.cfg.promptRecallMax : 1;
+  const sid = input.session_id;
+  const state = loadSession(ctx, sid);
+  if (state.promptFinds >= max) return '';
+
+  state.promptFinds += 1;
+  state.charged += 1;
+  storeSession(ctx, sid, state);
+  const secrets = [settings.apiKey];
+  const client = deps.clientFactory(settings);
+  try {
+    const query = clip(scrub(prompt, secrets), 300);
+    const memories = memoriesOf(await client.callTool('find_memory', { query, limit: 3 }));
+    const text = formatDigest({ heading: 'Memoria: memories related to this request:', memories, secrets });
+    return output('UserPromptSubmit', text);
+  } finally {
+    await client.close();
+  }
+}
+
+const HOOKS = { 'session-start': sessionStart, 'session-end': sessionEnd, 'user-prompt': userPrompt };
+
+/**
+ * Run one hook. Returns what to print on stdout ('' for nothing). Never throws: errors are
+ * reported (scrubbed) through deps.onError and the hook stays silent.
+ */
+export async function runHook(name, rawInput, deps = {}) {
+  const ctx = deps.ctx || makeCtx();
+  const full = { clientFactory: defaultClientFactory, onError: () => {}, ...deps };
+  try {
+    const fn = HOOKS[name];
+    if (!fn) throw new Error(`unknown hook "${name}"`);
+    let input = {};
+    try {
+      input = JSON.parse(rawInput || '{}') || {};
+    } catch {
+      input = {};
+    }
+    return await fn(ctx, input, full);
+  } catch (err) {
+    let key = '';
+    try {
+      key = resolveSettings(ctx).apiKey;
+    } catch {
+      /* ignore */
+    }
+    full.onError(scrub(err && err.message ? err.message : String(err), [key]));
+    return '';
+  }
+}
