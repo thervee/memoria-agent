@@ -3,11 +3,12 @@
 //   SessionEnd    at most 1 save_memory, never twice for the same session_id
 //   UserPromptSubmit (opt-in) at most promptRecallMax extra find_memory (default 1)
 // get_balance is free. A hook never throws to its caller and never prints secrets.
+import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { makeCtx, paths } from './paths.js';
-import { mcpEndpoint, resolveSettings } from './config.js';
+import { mcpEndpoint, readConfig, resolveSettings } from './config.js';
 import { McpHttpClient, memoriesOf } from './mcpclient.js';
 import { scrub } from './scrub.js';
 import { isTrivialPrompt, readTranscript, summarize, clip } from './summary.js';
@@ -82,6 +83,41 @@ function projectName(ctx, cwd) {
   return path.basename(resolved);
 }
 
+// ---------- which Memoria project this folder's memories belong to ----------
+
+/** A Memoria project slug: lowercase letters, numbers and dashes, 2-40 characters ('' if none). */
+export function slugifyProject(name) {
+  const slug = String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
+  return slug.length >= 2 ? slug : '';
+}
+
+function gitTopLevel(ctx, cwd) {
+  try {
+    return execFileSync('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], {
+      env: ctx.env, timeout: 1500, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true,
+    }).trim();
+  } catch {
+    return ''; // not a git repo, no git, or too slow: fall back to the folder name
+  }
+}
+
+/**
+ * The project slug for this folder: MEMORIA_PROJECT, else "project" in ~/.memoria/config.json,
+ * else the git repo's folder name, else the folder name (none at home or a filesystem root).
+ * Returns '' when there is no usable project.
+ */
+export function resolveProject(ctx, cwd, { gitToplevel = gitTopLevel } = {}) {
+  const fromEnv = (ctx.env.MEMORIA_PROJECT || '').trim();
+  if (fromEnv) return slugifyProject(fromEnv);
+  const cfg = readConfig(ctx);
+  if (typeof cfg.project === 'string' && cfg.project.trim()) return slugifyProject(cfg.project);
+  if (!cwd) return '';
+  const top = gitToplevel(ctx, cwd);
+  if (top) return slugifyProject(path.basename(path.resolve(top)));
+  return slugifyProject(projectName(ctx, cwd));
+}
+
 export function formatDigest({ heading, memories, balance, secrets }) {
   if (!memories.length) return '';
   const lines = [heading];
@@ -132,7 +168,8 @@ async function sessionStart(ctx, input, deps) {
   pruneOldSessions(ctx);
 
   const secrets = [settings.apiKey];
-  const project = projectName(ctx, cwd);
+  const slug = resolveProject(ctx, cwd);
+  const project = projectName(ctx, cwd) || slug;
   const title = (input.session_title || input.title || '').trim();
   const client = deps.clientFactory(settings);
   try {
@@ -140,7 +177,8 @@ async function sessionStart(ctx, input, deps) {
     let heading;
     if (project) {
       const query = scrub(clip(`What do we know about the ${project} project? ${title}`, 200), secrets);
-      memories = memoriesOf(await client.callTool('find_memory', { query, limit: 5 }));
+      const args = { query, limit: 5, ...(slug ? { project: slug } : {}) };
+      memories = memoriesOf(await client.callTool('find_memory', args));
       heading = `Memoria: what you saved before about "${project}":`;
     } else {
       memories = memoriesOf(await client.callTool('list_memories', { limit: 8 }));
@@ -174,6 +212,7 @@ async function sessionEnd(ctx, input, deps) {
   const secrets = [settings.apiKey];
   const cwd = input.cwd || process.cwd();
   const project = projectName(ctx, cwd) || 'home';
+  const slug = resolveProject(ctx, cwd);
   const messages = await readTranscript(transcript);
   const note = summarize(messages, {
     project,
@@ -194,6 +233,7 @@ async function sessionEnd(ctx, input, deps) {
       topic: scrub(`project/${project}`, secrets),
       visibility: 'private',
       source: scrub(`claude-code session ${input.session_id || 'unknown'}`, secrets),
+      ...(slug ? { project: slug } : {}),
     });
   } catch (err) {
     const again = loadSession(ctx, sid);
@@ -222,7 +262,9 @@ async function userPrompt(ctx, input, deps) {
   const client = deps.clientFactory(settings);
   try {
     const query = clip(scrub(prompt, secrets), 300);
-    const memories = memoriesOf(await client.callTool('find_memory', { query, limit: 3 }));
+    const slug = resolveProject(ctx, input.cwd || process.cwd());
+    const args = { query, limit: 3, ...(slug ? { project: slug } : {}) };
+    const memories = memoriesOf(await client.callTool('find_memory', args));
     const text = formatDigest({ heading: 'Memoria: memories related to this request:', memories, secrets });
     return output('UserPromptSubmit', text);
   } finally {

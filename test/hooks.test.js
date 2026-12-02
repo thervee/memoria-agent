@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { runHook, CACHE_TTL_MS, loadSession } from '../src/hooks.js';
+import { runHook, CACHE_TTL_MS, loadSession, resolveProject, slugifyProject } from '../src/hooks.js';
 import {
   FAKE_KEY, SAMPLE_MEMORIES, assistant, fakeClient, testCtx, tmpDir, user, writeTranscript,
 } from './helpers.js';
@@ -38,6 +38,7 @@ test('SessionStart prints the hookSpecificOutput JSON shape', async () => {
   assert.equal(fake.calls[0].name, 'find_memory');
   assert.equal(fake.calls[0].args.limit, 5);
   assert.match(fake.calls[0].args.query, /demo-app/);
+  assert.equal(fake.calls[0].args.project, 'demo-app');
 });
 
 test('SessionStart uses list_memories (limit 8) when there is no useful query', async () => {
@@ -113,6 +114,7 @@ test('SessionEnd saves a scrubbed summary once per session_id', async () => {
   const { args } = fake.calls[0];
   assert.equal(fake.calls[0].name, 'save_memory');
   assert.equal(args.topic, 'project/demo-app');
+  assert.equal(args.project, 'demo-app');
   assert.equal(args.visibility, 'private');
   assert.equal(args.reason, 'Automatic summary of a Claude Code session.');
   assert.equal(args.source, 'claude-code session sess-1');
@@ -171,4 +173,72 @@ test('hooks never throw and print nothing on errors', async () => {
   assert.equal(await runHook('nope', '{}', deps), '');
   assert.ok(errors.length >= 2);
   for (const e of errors) assert.ok(!e.includes(FAKE_KEY), e);
+});
+
+// ---------- Memoria projects ----------
+
+test('MEMORIA_PROJECT overrides the folder for find and save (topic stays project/<folder>)', async () => {
+  const ctx = testCtx({ env: { MEMORIA_PROJECT: 'Shared Work' } });
+  const cwd = project();
+  const fake = fakeClient({ find_memory: SAMPLE_MEMORIES, save_memory: { memory_id: 'x' } });
+  const deps = { ctx, clientFactory: fake.factory };
+  await runHook('session-start', JSON.stringify({ session_id: 'o', cwd, source: 'startup' }), deps);
+  await runHook('user-prompt', JSON.stringify({ session_id: 'o', cwd,
+    prompt: 'How did we set up the deployment pipeline for this app?' }), deps);
+  const transcript = writeTranscript(tmpDir(), LONG_SESSION);
+  await runHook('session-end', JSON.stringify({ session_id: 'o', cwd, transcript_path: transcript }), deps);
+  const charged = fake.calls.filter((c) => c.name !== 'get_balance');
+  assert.deepEqual(charged.map((c) => [c.name, c.args.project]),
+    [['find_memory', 'shared-work'], ['find_memory', 'shared-work'], ['save_memory', 'shared-work']]);
+  assert.equal(charged[2].args.topic, 'project/demo-app');
+  assert.equal(fake.charged(), 3); // the same budget as before: no extra calls
+});
+
+test('a "project" in ~/.memoria/config.json is used when MEMORIA_PROJECT is not set', async () => {
+  const ctx = testCtx();
+  const file = path.join(ctx.home, '.memoria', 'config.json');
+  fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), project: 'client-x' }));
+  assert.equal(resolveProject(ctx, project()), 'client-x');
+  const env = testCtx({ env: { MEMORIA_PROJECT: 'env-wins' } });
+  fs.writeFileSync(path.join(env.home, '.memoria', 'config.json'),
+    JSON.stringify({ apiKey: FAKE_KEY, project: 'client-x' }));
+  assert.equal(resolveProject(env, project()), 'env-wins');
+});
+
+test('the git repo name is used when the folder is inside a repo', () => {
+  const ctx = testCtx();
+  const sub = path.join(project(), 'src');
+  fs.mkdirSync(sub);
+  assert.equal(resolveProject(ctx, sub, { gitToplevel: () => path.join(tmpDir(), 'My Repo!') }), 'my-repo');
+  assert.equal(resolveProject(ctx, sub, { gitToplevel: () => '' }), 'src'); // no repo: the folder
+});
+
+test('slugify: "My Repo!" becomes "my-repo"; too short or empty means no project', async () => {
+  assert.equal(slugifyProject('My Repo!'), 'my-repo');
+  assert.equal(slugifyProject('  --Hello__World--  '), 'hello-world');
+  assert.equal(slugifyProject('x'.repeat(39) + '-yz'), 'x'.repeat(39));
+  for (const none of ['', 'a', '!!', '-', null]) assert.equal(slugifyProject(none), '');
+
+  const ctx = testCtx();
+  const dir = path.join(tmpDir(), 'My Repo!');
+  fs.mkdirSync(dir);
+  const fake = fakeClient({ find_memory: SAMPLE_MEMORIES });
+  await runHook('session-start', JSON.stringify({ session_id: 's', cwd: dir }), { ctx, clientFactory: fake.factory });
+  assert.equal(fake.calls[0].args.project, 'my-repo');
+});
+
+test('no project at home: list_memories at start, and the save sends no project', async () => {
+  const ctx = testCtx();
+  assert.equal(resolveProject(ctx, ctx.home), '');
+  const fake = fakeClient({ list_memories: SAMPLE_MEMORIES, save_memory: { memory_id: 'x' } });
+  const deps = { ctx, clientFactory: fake.factory };
+  await runHook('session-start', JSON.stringify({ session_id: 'h', cwd: ctx.home }), deps);
+  const transcript = writeTranscript(tmpDir(), LONG_SESSION);
+  await runHook('session-end', JSON.stringify({ session_id: 'h', cwd: ctx.home, transcript_path: transcript }), deps);
+  const [start, save] = fake.calls.filter((c) => c.name !== 'get_balance');
+  assert.equal(start.name, 'list_memories');
+  assert.ok(!('project' in start.args));
+  assert.equal(save.name, 'save_memory');
+  assert.equal(save.args.topic, 'project/home');
+  assert.ok(!('project' in save.args));
 });

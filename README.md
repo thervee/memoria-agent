@@ -14,6 +14,11 @@ npx memoria-agent init
     digest to the session;
   - when a session ends, it saves a short summary of the session as a private memory
     (topic `project/<folder-name>`).
+  - **Separate memory per project:** recall and session saves use a Memoria project named
+    after the git repo (or the folder, outside a repo), e.g. `my-app`, so each project's
+    memories stay apart. Memories saved before this stay in the `default` project and are
+    still found. Set `MEMORIA_PROJECT`, or a `"project"` field in `~/.memoria/config.json`, to
+    choose the name yourself. This costs no extra actions.
 - **Claude Code, Cursor and Claude Desktop**: adds a `memoria` MCP server so the agent can use
   Memoria's tools (`find_memory`, `save_memory`, ...) itself.
 
