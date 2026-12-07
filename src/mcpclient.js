@@ -1,6 +1,7 @@
 // A tiny MCP client for Memoria's streamable HTTP endpoint (JSON or SSE responses).
 // No dependencies: it uses the fetch built into Node 20+.
 import { readFileSync } from 'node:fs';
+import { assertSecureUrl } from './config.js';
 
 export const VERSION = JSON.parse(
   readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
@@ -59,7 +60,7 @@ export class MemoriaError extends Error {}
 
 export class McpHttpClient {
   constructor({ endpoint, apiKey, fetchImpl = globalThis.fetch, timeoutMs = 10000 }) {
-    this.endpoint = endpoint;
+    this.endpoint = assertSecureUrl(endpoint); // (never send the key over plain http)
     this.apiKey = apiKey;
     this.fetch = fetchImpl;
     this.timeoutMs = timeoutMs;

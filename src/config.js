@@ -60,7 +60,29 @@ export function resolveSettings(ctx) {
   };
 }
 
+export const INSECURE_URL_MESSAGE = 'Memoria URL must use https:// so your API key stays private.';
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1']);
+
+/**
+ * Refuse a Memoria URL that would send the API key unencrypted: it must use https://,
+ * except on this computer (localhost or 127.0.0.1), where http:// is allowed.
+ * Returns the URL unchanged when it's fine; throws INSECURE_URL_MESSAGE otherwise.
+ */
+export function assertSecureUrl(url) {
+  let parsed;
+  try {
+    parsed = new URL(String(url));
+  } catch {
+    throw new Error(INSECURE_URL_MESSAGE);
+  }
+  const ok = parsed.protocol === 'https:'
+    || (parsed.protocol === 'http:' && LOCAL_HOSTS.has(parsed.hostname));
+  if (!ok) throw new Error(INSECURE_URL_MESSAGE);
+  return url;
+}
+
 export function mcpEndpoint(url) {
   const u = String(url || DEFAULT_URL).replace(/\/+$/, '');
+  assertSecureUrl(u);
   return /\/mcp$/.test(u) ? u : `${u}/mcp`;
 }
