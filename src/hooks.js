@@ -10,7 +10,7 @@ import path from 'node:path';
 import { makeCtx, paths } from './paths.js';
 import { mcpEndpoint, readConfig, resolveSettings } from './config.js';
 import { McpHttpClient, memoriesOf } from './mcpclient.js';
-import { scrub } from './scrub.js';
+import { scrub, stillHasSecrets } from './scrub.js';
 import { isTrivialPrompt, readTranscript, summarize, clip } from './summary.js';
 
 export const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // a few hours
@@ -214,13 +214,19 @@ async function sessionEnd(ctx, input, deps) {
   const project = projectName(ctx, cwd) || 'home';
   const slug = resolveProject(ctx, cwd);
   const messages = await readTranscript(transcript);
-  const note = summarize(messages, {
+  const note = (deps.summarize || summarize)(messages, { // (tests may pass their own)
     project,
     date: new Date(ctx.now()).toISOString().slice(0, 10),
     reason: input.reason,
     secrets,
   });
   if (!note) return '';
+  // Safety net: if the scrubbed summary still looks like it holds a private key, seed phrase
+  // or similar secret, don't save it. Say only that it was skipped, never what was found.
+  if (stillHasSecrets(note)) {
+    deps.onError('Session summary not saved: it may contain a private key or other secret.');
+    return '';
+  }
 
   state.saved = true;
   state.charged += 1;
