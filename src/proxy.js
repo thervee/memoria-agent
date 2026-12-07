@@ -13,6 +13,7 @@ export async function runProxy({
   output = process.stdout,
   fetchImpl = globalThis.fetch,
   log = () => {},
+  timeoutMs = 30000, // a stuck Memoria fails after this long instead of hanging
 } = {}) {
   const settings = resolveSettings(ctx);
   const endpoint = mcpEndpoint(settings.url);
@@ -41,7 +42,10 @@ export async function runProxy({
   };
 
   async function post(msg) {
-    const res = await fetchImpl(endpoint, { method: 'POST', headers: headers(), body: JSON.stringify(msg) });
+    const res = await fetchImpl(endpoint, {
+      method: 'POST', headers: headers(), body: JSON.stringify(msg),
+      signal: AbortSignal.timeout(timeoutMs),  // (also covers reading the answer)
+    });
     const sid = res.headers.get('mcp-session-id');
     if (sid) sessionId = sid;
     return res;
@@ -69,7 +73,10 @@ export async function runProxy({
       await res.text().catch(() => {});
       return fail(msg, `Memoria answered HTTP ${res.status}.`);
     }
-    const replies = res.status === 202 ? [] : await readMessages(res).catch(() => []);
+    const replies = res.status === 202 ? [] : await readMessages(res).catch((err) => {
+      if (err && (err.name === 'TimeoutError' || err.cause?.name === 'TimeoutError')) throw err;
+      return [];
+    });
     for (const reply of replies) {
       if (msg.method === 'initialize' && reply.id === msg.id && reply.result?.protocolVersion) {
         protocolVersion = reply.result.protocolVersion;
@@ -93,6 +100,9 @@ export async function runProxy({
       }
     } catch (err) {
       log(scrub(err && err.message ? err.message : String(err), secrets));
+      if (err && (err.name === 'TimeoutError' || err.cause?.name === 'TimeoutError')) {
+        return fail(msg, `Memoria did not answer within ${Math.round(timeoutMs / 1000)} seconds`);
+      }
       fail(msg, 'Could not reach Memoria. Check your connection and try again.');
     }
   }
