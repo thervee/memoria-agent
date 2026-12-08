@@ -3,6 +3,7 @@ import { runHook } from './hooks.js';
 import { runInit } from './init.js';
 import { runProxy } from './proxy.js';
 import { runStatus, runUninstall } from './status.js';
+import { runWallet } from './walletcli.js';
 import { VERSION } from './mcpclient.js';
 import { scrub } from './scrub.js';
 
@@ -12,6 +13,7 @@ Usage:
   memoria-agent init [--dry-run] [--claude-code] [--cursor] [--claude-desktop] [--prompt-recall] [--all]
   memoria-agent status
   memoria-agent uninstall [--dry-run]
+  memoria-agent wallet [new | import | link]   (sign your memories with your own wallet)
   memoria-agent mcp                       (local stdio MCP server, used by the clients)
   memoria-agent hook session-start | session-end | user-prompt   (used by Claude Code)
 
@@ -80,6 +82,9 @@ export async function main(argv) {
         break;
       case 'uninstall':
         code = runUninstall(parseFlags(rest, ['--dry-run']));
+        break;
+      case 'wallet':
+        code = await runWallet(rest);
         break;
       case 'mcp':
         await runProxy({

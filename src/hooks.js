@@ -12,6 +12,7 @@ import { mcpEndpoint, readConfig, resolveSettings } from './config.js';
 import { McpHttpClient, memoriesOf } from './mcpclient.js';
 import { scrub, stillHasSecrets } from './scrub.js';
 import { isTrivialPrompt, readTranscript, summarize, clip } from './summary.js';
+import { signToolArgs, signingWallet } from './wallet.js';
 
 export const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // a few hours
 export const DIGEST_MAX = 4000;
@@ -262,14 +263,16 @@ async function sessionEnd(ctx, input, deps) {
   storeSession(ctx, sid, state);
   const client = deps.clientFactory(settings);
   try {
-    await client.callTool('save_memory', {
+    const args = {
       note,
       reason: 'Automatic summary of a Claude Code session.',
       topic: scrub(`project/${project}`, secrets),
       visibility: 'private',
       source: scrub(`claude-code session ${input.session_id || 'unknown'}`, secrets),
       ...(slug ? { project: slug } : {}),
-    });
+    };
+    // With a linked wallet (`memoria-agent wallet`), the summary is signed with it too.
+    await client.callTool('save_memory', signToolArgs(signingWallet(ctx), 'save_memory', args, { now: ctx.now() }));
   } catch (err) {
     const again = loadSession(ctx, sid);
     storeSession(ctx, sid, { ...again, saved: false, charged: Math.max(0, again.charged - 1) });

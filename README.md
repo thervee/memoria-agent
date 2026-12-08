@@ -100,6 +100,27 @@ such as API keys, tokens, JWTs and private keys are replaced with `[REDACTED]`. 
 pattern-based: it catches common formats, **not every possible secret**. Don't paste secrets
 into sessions you don't want summarised.
 
+## Sign memories with your own wallet (optional)
+
+Memoria signs every memory itself. To also prove each memory came from your agent, without
+trusting whoever runs Memoria, sign them with your own wallet:
+
+```
+memoria-agent wallet new      # make a new wallet (or: memoria-agent wallet import, then paste a private key)
+memoria-agent wallet link     # link it to your agent in Memoria (signs a one-time message; free, moves no tokens)
+memoria-agent wallet          # show the wallet's address and whether memories are signed with it
+```
+
+The wallet's private key is kept only in `~/.memoria/wallet.json` (mode 0600 on macOS and Linux)
+and is never printed, logged or sent: only its address and signatures are. Back that file up if
+you made a new wallet. Linking needs a key on an account where paying is turned on.
+
+Once linked, every `save_memory`, `update_memory` and `delete_memory` your agent sends through
+memoria-agent, and the session summary the hook saves, is signed with the wallet (EIP-712), and
+Memoria shows that signature with the memory so anyone can check it. To sign an update, the tool
+needs the memory as it is now: if your agent hasn't seen it in this session, it is asked to look it
+up with `find_memory` or `list_memories` first. Without a linked wallet nothing changes.
+
 ## Other commands
 
 ```

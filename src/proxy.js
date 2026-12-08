@@ -1,11 +1,13 @@
 // `memoria-agent mcp`: a local stdio MCP server that forwards every message to Memoria's
 // HTTP endpoint, adding the key from ~/.memoria/config.json. Client config files only ever
-// contain the command, never the key.
+// contain the command, never the key. With a linked wallet (`memoria-agent wallet`), it also
+// signs save_memory, update_memory and delete_memory with the agent's own wallet.
 import readline from 'node:readline';
 import { makeCtx } from './paths.js';
 import { mcpEndpoint, resolveSettings } from './config.js';
-import { readMessages } from './mcpclient.js';
+import { memoriesOf, readMessages, toolData } from './mcpclient.js';
 import { scrub } from './scrub.js';
+import { NeedsMemoryError, fieldsOfShown, signToolArgs, signingWallet } from './wallet.js';
 
 export async function runProxy({
   ctx = makeCtx(),
@@ -17,7 +19,10 @@ export async function runProxy({
 } = {}) {
   const settings = resolveSettings(ctx);
   const endpoint = mcpEndpoint(settings.url);
-  const secrets = [settings.apiKey];
+  const wallet = signingWallet(ctx);
+  const secrets = [settings.apiKey, ...(wallet ? [wallet.privateKey] : [])];
+  // This agent's memories as last shown (by ID), so an update can sign its full new version.
+  const known = new Map();
   let sessionId = null;
   let protocolVersion = null;
   let initParams = null;
@@ -81,8 +86,35 @@ export async function runProxy({
       if (msg.method === 'initialize' && reply.id === msg.id && reply.result?.protocolVersion) {
         protocolVersion = reply.result.protocolVersion;
       }
+      if (wallet && msg.method === 'tools/call' && reply.id === msg.id && reply.result && !reply.result.isError) {
+        learn(msg.params?.name, msg.params?.arguments, reply.result);
+      }
       write(reply);
     }
+  }
+
+  function learn(name, args, result) {
+    if (name === 'delete_memory') {
+      known.delete(String(args?.memory_id ?? '').trim());
+      return;
+    }
+    let data;
+    try {
+      data = toolData(result);
+    } catch {
+      return;
+    }
+    for (const mem of memoriesOf(data)) {
+      const id = mem.memory_id || mem.id;
+      if (id && (mem.saved_by ?? mem.agent_id) === wallet.agent) known.set(String(id), fieldsOfShown(mem));
+    }
+    if (known.size > 5000) known.delete(known.keys().next().value); // (keep it small)
+  }
+
+  function signed(msg) {
+    if (!wallet || msg.method !== 'tools/call' || !msg.params) return msg;
+    const args = signToolArgs(wallet, msg.params.name, msg.params.arguments, { known: (id) => known.get(id) });
+    return args === msg.params.arguments ? msg : { ...msg, params: { ...msg.params, arguments: args } };
   }
 
   async function handle(msg) {
@@ -96,9 +128,10 @@ export async function runProxy({
         await ready;
       } else {
         if (ready) await ready.catch(() => {});
-        await forward(msg);
+        await forward(signed(msg));
       }
     } catch (err) {
+      if (err instanceof NeedsMemoryError) return fail(msg, err.message);
       log(scrub(err && err.message ? err.message : String(err), secrets));
       if (err && (err.name === 'TimeoutError' || err.cause?.name === 'TimeoutError')) {
         return fail(msg, `Memoria did not answer within ${Math.round(timeoutMs / 1000)} seconds`);
