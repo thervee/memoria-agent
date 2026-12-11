@@ -1,6 +1,6 @@
 {
   "name": "memoria-agent",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Set up Memoria long-term memory for Claude Code, Cursor and Claude Desktop, with credit-friendly Claude Code hooks.",
   "type": "module",
   "bin": {
