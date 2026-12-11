@@ -1,0 +1,363 @@
+{
+ "saved": {
+  "type": "memoria-receipt",
+  "receipt_version": 1,
+  "memory_id": "mem-3303a1499ac3e164c6aa07bc0185b952",
+  "version": 1,
+  "status": "waiting_for_batch",
+  "status_detail": "Recorded. It goes into the next hourly batch (built a few minutes past each hour, UTC); call get_receipt after that for its proof.",
+  "signed_content": "memoria-memory-v1|{\"agent_id\":\"alice\",\"confidence\":\"medium\",\"created_at\":\"2026-12-11T06:38:07+00:00\",\"id\":\"mem-3303a1499ac3e164c6aa07bc0185b952\",\"note\":\"ETH broke 3,000.\",\"reason\":\"price feed\",\"topic\":\"crypto/eth\",\"updated_at\":null,\"updated_by\":null}",
+  "content_sha256": "62052a57eabce1c89fc0190342ceb8a02562b13f84d5234e77f07bc65f96147a",
+  "server_signature": {
+   "algorithm": "ed25519",
+   "signed_by": "alice",
+   "public_key": "W5X4Eq_cFckab7E5cccCNn5TpPOAktQI_IsXzgpSutY",
+   "signature": "MkcHukFL_SOIbcq2gFJjWeuv24sL1A_lyYkM2gK8iFUgldAQTz3NK2FbUOugB1FHqc42BziC7ZsPVin2xP-vAQ",
+   "signed_at": "2026-12-11T06:38:07+00:00"
+  },
+  "wallet_signature": {
+   "address": "0xaab853109de2f4d6d9b8882e8cc3dd047119f001",
+   "signature": "0xaba9183b83cdc38402f7394d9b18c63e862bbd8bc3311d1c3d51b5cff5db8e6107653b3481362878581ecb8585ac609dacb01ea724b8cfd3e9a42f914036ef9b1b",
+   "typed_data": {
+    "types": {
+     "EIP712Domain": [
+      {
+       "name": "name",
+       "type": "string"
+      },
+      {
+       "name": "version",
+       "type": "string"
+      }
+     ],
+     "MemoriaMemory": [
+      {
+       "name": "account",
+       "type": "string"
+      },
+      {
+       "name": "agentId",
+       "type": "string"
+      },
+      {
+       "name": "memoryId",
+       "type": "string"
+      },
+      {
+       "name": "topic",
+       "type": "string"
+      },
+      {
+       "name": "note",
+       "type": "string"
+      },
+      {
+       "name": "reason",
+       "type": "string"
+      },
+      {
+       "name": "confidence",
+       "type": "string"
+      },
+      {
+       "name": "source",
+       "type": "string"
+      },
+      {
+       "name": "project",
+       "type": "string"
+      },
+      {
+       "name": "validUntil",
+       "type": "string"
+      },
+      {
+       "name": "signedAt",
+       "type": "uint64"
+      },
+      {
+       "name": "nonce",
+       "type": "bytes32"
+      }
+     ]
+    },
+    "primaryType": "MemoriaMemory",
+    "domain": {
+     "name": "Memoria",
+     "version": "1"
+    },
+    "message": {
+     "account": "local",
+     "agentId": "alice",
+     "memoryId": "",
+     "topic": "crypto/eth",
+     "note": "ETH broke 3,000.",
+     "reason": "price feed",
+     "confidence": "medium",
+     "source": "",
+     "project": "default",
+     "validUntil": "",
+     "signedAt": 1796971087,
+     "nonce": "0x6d6ed6de7a00272d7360f743066033dae937f1a0f27296549430e24cf1896d92"
+    }
+   }
+  },
+  "leaf": {
+   "salt": "0x38d39a0c9e4fb157d652657051c3dfcd01327ffee758e484f8ad917427113236",
+   "data": {
+    "v": 1,
+    "seq": null,
+    "kind": "version",
+    "memory_id": "mem-3303a1499ac3e164c6aa07bc0185b952",
+    "version": 1,
+    "at": "2026-12-11T06:38:07+00:00",
+    "content_sha256": "62052a57eabce1c89fc0190342ceb8a02562b13f84d5234e77f07bc65f96147a",
+    "server_signature": "mkchukfl_soibcq2gfjjweuv24sl1a_lyykm2gk8ifugldaqtz3nk2fbuougb1fhqc42bzic7zspvin2xp-vaq",
+    "wallet_signature": "0xaba9183b83cdc38402f7394d9b18c63e862bbd8bc3311d1c3d51b5cff5db8e6107653b3481362878581ecb8585ac609dacb01ea724b8cfd3e9a42f914036ef9b1b"
+   },
+   "hash": null
+  },
+  "anchor": null,
+  "how_to_verify": "Keep this receipt. Check it without Memoria with `python receipts.py verify <file>` or `memoria-agent receipt verify <file>`: the content hash, the signatures, the leaf, the Merkle proof and the root on chain."
+ },
+ "anchored": {
+  "type": "memoria-receipt",
+  "receipt_version": 1,
+  "memory_id": "mem-3303a1499ac3e164c6aa07bc0185b952",
+  "version": 1,
+  "status": "anchored",
+  "status_detail": "On chain: the batch's Merkle root is posted in the transaction below.",
+  "signed_content": "memoria-memory-v1|{\"agent_id\":\"alice\",\"confidence\":\"medium\",\"created_at\":\"2026-12-11T06:38:07+00:00\",\"id\":\"mem-3303a1499ac3e164c6aa07bc0185b952\",\"note\":\"ETH broke 3,000.\",\"reason\":\"price feed\",\"topic\":\"crypto/eth\",\"updated_at\":null,\"updated_by\":null}",
+  "content_sha256": "62052a57eabce1c89fc0190342ceb8a02562b13f84d5234e77f07bc65f96147a",
+  "server_signature": {
+   "algorithm": "ed25519",
+   "signed_by": "alice",
+   "public_key": "W5X4Eq_cFckab7E5cccCNn5TpPOAktQI_IsXzgpSutY",
+   "signature": "MkcHukFL_SOIbcq2gFJjWeuv24sL1A_lyYkM2gK8iFUgldAQTz3NK2FbUOugB1FHqc42BziC7ZsPVin2xP-vAQ",
+   "signed_at": "2026-12-11T06:38:07+00:00"
+  },
+  "wallet_signature": {
+   "address": "0xaab853109de2f4d6d9b8882e8cc3dd047119f001",
+   "signature": "0xaba9183b83cdc38402f7394d9b18c63e862bbd8bc3311d1c3d51b5cff5db8e6107653b3481362878581ecb8585ac609dacb01ea724b8cfd3e9a42f914036ef9b1b",
+   "typed_data": {
+    "types": {
+     "EIP712Domain": [
+      {
+       "name": "name",
+       "type": "string"
+      },
+      {
+       "name": "version",
+       "type": "string"
+      }
+     ],
+     "MemoriaMemory": [
+      {
+       "name": "account",
+       "type": "string"
+      },
+      {
+       "name": "agentId",
+       "type": "string"
+      },
+      {
+       "name": "memoryId",
+       "type": "string"
+      },
+      {
+       "name": "topic",
+       "type": "string"
+      },
+      {
+       "name": "note",
+       "type": "string"
+      },
+      {
+       "name": "reason",
+       "type": "string"
+      },
+      {
+       "name": "confidence",
+       "type": "string"
+      },
+      {
+       "name": "source",
+       "type": "string"
+      },
+      {
+       "name": "project",
+       "type": "string"
+      },
+      {
+       "name": "validUntil",
+       "type": "string"
+      },
+      {
+       "name": "signedAt",
+       "type": "uint64"
+      },
+      {
+       "name": "nonce",
+       "type": "bytes32"
+      }
+     ]
+    },
+    "primaryType": "MemoriaMemory",
+    "domain": {
+     "name": "Memoria",
+     "version": "1"
+    },
+    "message": {
+     "account": "local",
+     "agentId": "alice",
+     "memoryId": "",
+     "topic": "crypto/eth",
+     "note": "ETH broke 3,000.",
+     "reason": "price feed",
+     "confidence": "medium",
+     "source": "",
+     "project": "default",
+     "validUntil": "",
+     "signedAt": 1796971087,
+     "nonce": "0x6d6ed6de7a00272d7360f743066033dae937f1a0f27296549430e24cf1896d92"
+    }
+   }
+  },
+  "leaf": {
+   "salt": "0x38d39a0c9e4fb157d652657051c3dfcd01327ffee758e484f8ad917427113236",
+   "data": {
+    "v": 1,
+    "seq": 2,
+    "kind": "version",
+    "memory_id": "mem-3303a1499ac3e164c6aa07bc0185b952",
+    "version": 1,
+    "at": "2026-12-11T06:38:07+00:00",
+    "content_sha256": "62052a57eabce1c89fc0190342ceb8a02562b13f84d5234e77f07bc65f96147a",
+    "server_signature": "mkchukfl_soibcq2gfjjweuv24sl1a_lyykm2gk8ifugldaqtz3nk2fbuougb1fhqc42bzic7zspvin2xp-vaq",
+    "wallet_signature": "0xaba9183b83cdc38402f7394d9b18c63e862bbd8bc3311d1c3d51b5cff5db8e6107653b3481362878581ecb8585ac609dacb01ea724b8cfd3e9a42f914036ef9b1b"
+   },
+   "hash": "0x796ad7c0eda24e6b601a623d930a57f36f6f02648c7053dcf7dd069adcfe8ff1"
+  },
+  "anchor": {
+   "batch": 1,
+   "root": "0xf30dc8a42c59eb4c7c52c3e57f5dcc9ca8c798db73fcc0d113375a898a5989df",
+   "previous_root": "0x0000000000000000000000000000000000000000000000000000000000000000",
+   "first_seq": 1,
+   "last_seq": 6,
+   "count": 6,
+   "index": 1,
+   "proof": [
+    {
+     "side": "left",
+     "hash": "0xb5558b19da3ec507a17331f615368226707f4c7ed6f69dd015471c1055aa9c5b"
+    },
+    {
+     "side": "right",
+     "hash": "0xfa6cb8069f34d04cac84bd49332686f3add1ad084496b7bd56c88927169198ac"
+    },
+    {
+     "side": "right",
+     "hash": "0x5609113b59635a32ce7e8f0266b106ceee62ffbc1a3497fb959e06b2fcfdbd6e"
+    }
+   ],
+   "posts": [
+    {
+     "network": "robinhood",
+     "label": "Robinhood Chain",
+     "chain_id": 131277322940537,
+     "contract": "0xb32eb367156a59d93d0b67f6c58e9ce0c8843951",
+     "status": "posted",
+     "tx": "0xe346aca724080c29f97ec7f24d5bb8f030e5d033026401e6c231511c758ae630",
+     "block": 3,
+     "explorer": "https://robinhoodchain.blockscout.com/tx/0xe346aca724080c29f97ec7f24d5bb8f030e5d033026401e6c231511c758ae630"
+    }
+   ]
+  },
+  "how_to_verify": "Keep this receipt. Check it without Memoria with `python receipts.py verify <file>` or `memoria-agent receipt verify <file>`: the content hash, the signatures, the leaf, the Merkle proof and the root on chain."
+ },
+ "unicode": {
+  "type": "memoria-receipt",
+  "receipt_version": 1,
+  "memory_id": "mem-6bc72807c49866f49ca1b0b118a3abd4",
+  "version": 1,
+  "status": "anchored",
+  "status_detail": "On chain: the batch's Merkle root is posted in the transaction below.",
+  "signed_content": "memoria-memory-v1|{\"agent_id\":\"alice\",\"confidence\":\"medium\",\"created_at\":\"2026-12-11T06:38:07+00:00\",\"id\":\"mem-6bc72807c49866f49ca1b0b118a3abd4\",\"note\":\"Ünïcode note — with “quotes” and\\nnew line.\",\"reason\":\"price feed\",\"topic\":\"crypto/eth\",\"updated_at\":null,\"updated_by\":null}",
+  "content_sha256": "ada1b83bdf46a6f51e4a4d6823c2847f94dbafb1cd89e659230ac574e0f16ba8",
+  "server_signature": {
+   "algorithm": "ed25519",
+   "signed_by": "alice",
+   "public_key": "W5X4Eq_cFckab7E5cccCNn5TpPOAktQI_IsXzgpSutY",
+   "signature": "Id4JAFSnrmbe3knMi1WBirtL_gSsaerQYdE0FcESiByshjiYbhCAv8OvSZV4oU7cxMc7oYWq0AImVFQvZNf_CQ",
+   "signed_at": "2026-12-11T06:38:07+00:00"
+  },
+  "wallet_signature": null,
+  "leaf": {
+   "salt": "0x1c9e544fe45b8b31dcd7f02bbffde9ce08386d6435eb2a6928152cef05410115",
+   "data": {
+    "v": 1,
+    "seq": 1,
+    "kind": "version",
+    "memory_id": "mem-6bc72807c49866f49ca1b0b118a3abd4",
+    "version": 1,
+    "at": "2026-12-11T06:38:07+00:00",
+    "content_sha256": "ada1b83bdf46a6f51e4a4d6823c2847f94dbafb1cd89e659230ac574e0f16ba8",
+    "server_signature": "id4jafsnrmbe3knmi1wbirtl_gssaerqyde0fcesibyshjiybhcav8ovszv4ou7cxmc7oywq0aimvfqvznf_cq",
+    "wallet_signature": ""
+   },
+   "hash": "0xb5558b19da3ec507a17331f615368226707f4c7ed6f69dd015471c1055aa9c5b"
+  },
+  "anchor": {
+   "batch": 1,
+   "root": "0xf30dc8a42c59eb4c7c52c3e57f5dcc9ca8c798db73fcc0d113375a898a5989df",
+   "previous_root": "0x0000000000000000000000000000000000000000000000000000000000000000",
+   "first_seq": 1,
+   "last_seq": 6,
+   "count": 6,
+   "index": 0,
+   "proof": [
+    {
+     "side": "right",
+     "hash": "0x796ad7c0eda24e6b601a623d930a57f36f6f02648c7053dcf7dd069adcfe8ff1"
+    },
+    {
+     "side": "right",
+     "hash": "0xfa6cb8069f34d04cac84bd49332686f3add1ad084496b7bd56c88927169198ac"
+    },
+    {
+     "side": "right",
+     "hash": "0x5609113b59635a32ce7e8f0266b106ceee62ffbc1a3497fb959e06b2fcfdbd6e"
+    }
+   ],
+   "posts": [
+    {
+     "network": "robinhood",
+     "label": "Robinhood Chain",
+     "chain_id": 131277322940537,
+     "contract": "0xb32eb367156a59d93d0b67f6c58e9ce0c8843951",
+     "status": "posted",
+     "tx": "0xe346aca724080c29f97ec7f24d5bb8f030e5d033026401e6c231511c758ae630",
+     "block": 3,
+     "explorer": "https://robinhoodchain.blockscout.com/tx/0xe346aca724080c29f97ec7f24d5bb8f030e5d033026401e6c231511c758ae630"
+    }
+   ]
+  },
+  "how_to_verify": "Keep this receipt. Check it without Memoria with `python receipts.py verify <file>` or `memoria-agent receipt verify <file>`: the content hash, the signatures, the leaf, the Merkle proof and the root on chain."
+ },
+ "rpc": {
+  "chain_id": "0x776562337079",
+  "receipt": {
+   "status": "0x1",
+   "logs": [
+    {
+     "address": "0xb32eb367156a59d93d0b67f6c58e9ce0c8843951",
+     "topics": [
+      "0xb9b1411bd8fe19ac26038170ceb85a7b32adc89f20245b79aad1572a6a1f5a09",
+      "0x0000000000000000000000000000000000000000000000000000000000000001",
+      "0xf30dc8a42c59eb4c7c52c3e57f5dcc9ca8c798db73fcc0d113375a898a5989df"
+     ]
+    }
+   ]
+  }
+ }
+}

@@ -3,6 +3,7 @@ import { runHook } from './hooks.js';
 import { runInit } from './init.js';
 import { runProxy } from './proxy.js';
 import { runStatus, runUninstall } from './status.js';
+import { runReceipt } from './receipt.js';
 import { runWallet } from './walletcli.js';
 import { VERSION } from './mcpclient.js';
 import { scrub } from './scrub.js';
@@ -14,6 +15,7 @@ Usage:
   memoria-agent status
   memoria-agent uninstall [--dry-run]
   memoria-agent wallet [new | import | link]   (sign your memories with your own wallet)
+  memoria-agent receipt verify <file> [--rpc URL] [--no-chain]   (check a memory's receipt without Memoria)
   memoria-agent mcp                       (local stdio MCP server, used by the clients)
   memoria-agent hook session-start | session-end | user-prompt   (used by Claude Code)
 
@@ -85,6 +87,9 @@ export async function main(argv) {
         break;
       case 'wallet':
         code = await runWallet(rest);
+        break;
+      case 'receipt':
+        code = await runReceipt(rest);
         break;
       case 'mcp':
         await runProxy({

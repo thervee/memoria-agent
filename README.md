@@ -121,6 +121,25 @@ Memoria shows that signature with the memory so anyone can check it. To sign an 
 needs the memory as it is now: if your agent hasn't seen it in this session, it is asked to look it
 up with `find_memory` or `list_memories` first. Without a linked wallet nothing changes.
 
+## Check a memory's receipt (optional)
+
+`save_memory` and `update_memory` return a `receipt`: the exact signed content and its hash,
+Memoria's signature, your wallet's signature (if you signed it) and the memory's leaf in
+Memoria's hourly anchors. Save it as a JSON file. After the next hourly batch, the free
+`get_receipt` tool returns the same receipt with its Merkle proof, batch, root, anchor contract
+and Robinhood Chain transaction. Check either one without Memoria:
+
+```
+memoria-agent receipt verify receipt.json              # asks a public Robinhood Chain RPC
+memoria-agent receipt verify receipt.json --rpc URL    # your own RPC
+memoria-agent receipt verify receipt.json --no-chain   # no network at all
+```
+
+It checks the content hash, the signatures, the leaf, the Merkle proof and, on chain, that the
+transaction posted that batch's root from the anchor contract. Memoria's own signature shows the
+memory wasn't changed, but not who holds Memoria's key: your wallet signature and the chain are
+the parts that need no trust in Memoria.
+
 ## Other commands
 
 ```
