@@ -1,4 +1,5 @@
-// Claude Code hooks. Credit budget per session (each charged call = 1 action):
+// Claude Code hooks. Credit budget per session (a search costs 1 action; a save costs 1 action,
+// or 2 above 1,000 characters, and the session summary is at most NOTE_MAX = 1,000 characters):
 //   SessionStart  at most 1 recall (find_memory OR list_memories), cached per project
 //   SessionEnd    at most 1 save_memory, never twice for the same session_id
 //   UserPromptSubmit (opt-in) at most promptRecallMax extra find_memory (default 1)

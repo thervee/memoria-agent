@@ -118,7 +118,7 @@ test('SessionEnd saves a scrubbed summary once per session_id', async () => {
   assert.equal(args.visibility, 'private');
   assert.equal(args.reason, 'Automatic summary of a Claude Code session.');
   assert.equal(args.source, 'claude-code session sess-1');
-  assert.ok(args.note.length <= 1500);
+  assert.ok(args.note.length <= 1000);
   assert.ok(!args.note.includes(FAKE_KEY));
   assert.match(args.note, /retry/);
 });

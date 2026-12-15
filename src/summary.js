@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import readline from 'node:readline';
 import { scrub } from './scrub.js';
 
-export const NOTE_MAX = 1500;
+export const NOTE_MAX = 1000;
 const MIN_USEFUL_CHARS = 200;
 
 const TRIVIAL = /^(ok(ay)?|k|thanks?|thank you|thx|ty|continue|go on|go ahead|keep going|yes|yep|yeah|no|nope|y|n|sure|great|nice|cool|good|perfect|done|next|proceed|do it|lgtm|hi|hello|hey)[\s.!?]*$/i;

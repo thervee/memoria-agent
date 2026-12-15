@@ -28,11 +28,14 @@ Your key is never copied into Claude, Cursor or Desktop config files.
 
 ## What it costs
 
-`find_memory`, `list_memories` and `save_memory` each cost 1 action. 1 credit = 2 actions =
-10,000 $MEMORIA. New accounts get 10 starter credits (20 actions).
+A search (`find_memory` or `list_memories`) costs 1 action. A save (`save_memory`) costs 1 action
+for a note of up to 1,000 characters and 2 actions above that. 1 credit = 2 actions = $0.15 in
+USDC or USDG, or $0.09375 worth of $MEMORIA (the amount follows the live token price). New
+accounts get 10 starter credits (20 actions).
 
-**By default each Claude Code session costs 1 credit (2 actions):** one search when it starts,
-one save when it ends.
+**By default each Claude Code session costs 2 actions (1 credit):** one search when it starts,
+one save when it ends (the session summary is at most 1,000 characters, so it costs 1 action).
+With the extra prompt search turned on (`--prompt-recall`, below), up to 3 actions.
 
 - Resuming, clearing or compacting a session reuses the last digest (cached for 6 hours in
   `~/.memoria/cache`) instead of searching again.
