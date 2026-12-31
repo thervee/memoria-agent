@@ -10,8 +10,11 @@ npx memoria-agent init
 ## What it does
 
 - **Claude Code**: adds two hooks to your user settings (`~/.claude/settings.json`):
-  - when a session starts, it looks up what you saved before about the project and adds a short
-    digest to the session;
+  - when a session starts, it calls Memoria's `start_context` once and adds a short digest of your
+    most important memories for the project: active signed policies first, then memories that
+    helped before, high-confidence facts, recent decisions and memories shared with you. The digest
+    tells the agent not to call `start_context` again, and to use `find_memory` later, only when it
+    needs something specific;
   - when a session ends, it saves a short summary of the session as a private memory
     (topic `project/<folder-name>`).
   - **Separate memory per project:** recall and session saves use a Memoria project named
@@ -19,8 +22,12 @@ npx memoria-agent init
     memories stay apart. Memories saved before this stay in the `default` project and are
     still found. Set `MEMORIA_PROJECT`, or a `"project"` field in `~/.memoria/config.json`, to
     choose the name yourself. This costs no extra actions.
+  - **Without a project** (for example in your home folder), `start_context` includes every
+    project, but `save_memory` saves to `default`.
 - **Claude Code, Cursor and Claude Desktop**: adds a `memoria` MCP server so the agent can use
-  Memoria's tools (`find_memory`, `save_memory`, ...) itself.
+  Memoria's tools (`start_context`, `find_memory`, `save_memory`, ...) itself. Memoria tells it to
+  call `start_context` once at the start of a session, and `find_memory` later only when it needs
+  something specific.
 
 Every client runs the local `memoria-agent mcp` command, which reads your key from
 `~/.memoria/config.json` and forwards requests to `https://www.memoriaagent.site/mcp`.
@@ -28,17 +35,17 @@ Your key is never copied into Claude, Cursor or Desktop config files.
 
 ## What it costs
 
-A search (`find_memory` or `list_memories`) costs 1 action. A save (`save_memory`) costs 1 action
+`start_context` costs 1 action, and so does a search (`find_memory` or `list_memories`). A save (`save_memory`) costs 1 action
 for a note of up to 1,000 characters and 2 actions above that. 1 credit = 2 actions = $0.15 in
 USDC or USDG, or $0.09375 worth of $MEMORIA (the amount follows the live token price). New
 accounts get 10 starter credits (20 actions).
 
-**By default each Claude Code session costs 2 actions (1 credit):** one search when it starts,
+**By default each Claude Code session costs 2 actions (1 credit):** one `start_context` when it starts,
 one save when it ends (the session summary is at most 1,000 characters, so it costs 1 action).
 With the extra prompt search turned on (`--prompt-recall`, below), up to 3 actions.
 
 - Resuming, clearing or compacting a session reuses the last digest (cached for 6 hours in
-  `~/.memoria/cache`) instead of searching again.
+  `~/.memoria/cache`) instead of calling `start_context` again.
 - Nothing is saved for empty or trivial sessions, and a session is never saved twice.
 - Nothing is charged when no key is set.
 - It does not hook Claude Code's `Stop` event, which fires after every reply.
@@ -161,4 +168,4 @@ Claude Code.
 - Memoria docs: https://www.memoriaagent.site/docs
 - Claude Code hooks: https://code.claude.com/docs/en/hooks
 
-Needs Node.js 20 or newer. No dependencies.
+Needs Node.js 20 or newer, and Memoria v0.6.1 or newer if you run your own server. No dependencies.

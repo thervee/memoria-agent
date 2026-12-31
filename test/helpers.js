@@ -50,6 +50,9 @@ export const SAMPLE_MEMORIES = [
   { topic: 'project/demo-app', note: 'Deploys go through staging first.', verification: 'NOT verified' },
 ];
 
+/** The same memories as start_context returns them. */
+export const SAMPLE_PACK = { memories: SAMPLE_MEMORIES, count: 2, more_available: false };
+
 export function writeTranscript(dir, entries) {
   const file = path.join(dir, 'transcript.jsonl');
   fs.writeFileSync(file, entries.map((e) => JSON.stringify(e)).join('\n') + '\n');

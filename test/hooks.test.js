@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { runHook, CACHE_TTL_MS, loadSession, resolveProject, slugifyProject } from '../src/hooks.js';
+import { ALREADY_STARTED, runHook, CACHE_TTL_MS, loadSession, resolveProject, slugifyProject } from '../src/hooks.js';
 import {
-  FAKE_KEY, SAMPLE_MEMORIES, assistant, fakeClient, testCtx, tmpDir, user, writeTranscript,
+  FAKE_KEY, SAMPLE_MEMORIES, SAMPLE_PACK, assistant, fakeClient, testCtx, tmpDir, user, writeTranscript,
 } from './helpers.js';
 
 function project() {
@@ -22,7 +22,7 @@ const LONG_SESSION = [
 
 test('SessionStart prints the hookSpecificOutput JSON shape', async () => {
   const ctx = testCtx();
-  const fake = fakeClient({ find_memory: SAMPLE_MEMORIES, get_balance: { billing: 'on', actions: 18, credits: 9 } });
+  const fake = fakeClient({ start_context: SAMPLE_PACK, get_balance: { billing: 'on', actions: 18, credits: 9 } });
   const cwd = project();
   const out = await runHook('session-start', JSON.stringify({ session_id: 's1', cwd, source: 'startup' }),
     { ctx, clientFactory: fake.factory });
@@ -35,31 +35,52 @@ test('SessionStart prints the hookSpecificOutput JSON shape', async () => {
   assert.match(text, /18 actions left/);
   assert.ok(text.length <= 4000);
   assert.equal(fake.charged(), 1);
-  assert.equal(fake.calls[0].name, 'find_memory');
-  assert.equal(fake.calls[0].args.limit, 5);
-  assert.match(fake.calls[0].args.query, /demo-app/);
-  assert.equal(fake.calls[0].args.project, 'demo-app');
+  assert.deepEqual(fake.calls[0], { name: 'start_context', args: { project: 'demo-app' } });
+  assert.ok(text.split('\n')[0].includes(ALREADY_STARTED)); // so the agent doesn't pay for it twice
+  assert.match(ALREADY_STARTED, /start_context was already called/);
+  assert.match(ALREADY_STARTED, /find_memory later, only when you need something specific/);
 });
 
-test('SessionStart uses list_memories (limit 8) when there is no useful query', async () => {
+test('SessionStart with no memories yet still says start_context was called', async () => {
   const ctx = testCtx();
-  const fake = fakeClient({ list_memories: SAMPLE_MEMORIES });
-  await runHook('session-start', JSON.stringify({ session_id: 's1', cwd: ctx.home }), { ctx, clientFactory: fake.factory });
-  assert.deepEqual(fake.calls.filter((c) => c.name !== 'get_balance').map((c) => [c.name, c.args.limit]),
-    [['list_memories', 8]]);
+  const cwd = project();
+  const fake = fakeClient({ start_context: { memories: [], count: 0, more_available: false } });
+  const run = (source) => runHook('session-start', JSON.stringify({ session_id: 'n', cwd, source }), { ctx, clientFactory: fake.factory });
+  const out = await run('startup');
+  assert.equal(JSON.parse(out).hookSpecificOutput.additionalContext,
+    `Memoria: no memories for the project "demo-app" yet. ${ALREADY_STARTED}`);
+  assert.equal(await run('compact'), out);
+  assert.equal(fake.calls.length, 1);
+});
+
+test('an active policy is marked in the digest', async () => {
+  const ctx = testCtx();
+  const policy = { topic: 'policy/spending', note: 'Trade at most 100 USDG a day.', verification: 'verified', included_because: ['active_policy'] };
+  const fake = fakeClient({ start_context: { memories: [policy, ...SAMPLE_MEMORIES] } });
+  const out = await runHook('session-start', JSON.stringify({ session_id: 'p', cwd: project() }), { ctx, clientFactory: fake.factory });
+  const lines = JSON.parse(out).hookSpecificOutput.additionalContext.split('\n');
+  assert.equal(lines[2], '- [policy/spending] Trade at most 100 USDG a day. (verified, active policy)');
+});
+
+test('SessionStart without a project asks start_context for every project', async () => {
+  const ctx = testCtx();
+  const fake = fakeClient({ start_context: SAMPLE_PACK });
+  const out = await runHook('session-start', JSON.stringify({ session_id: 's1', cwd: ctx.home }), { ctx, clientFactory: fake.factory });
+  assert.deepEqual(fake.calls.filter((c) => c.name !== 'get_balance'), [{ name: 'start_context', args: {} }]);
+  assert.match(JSON.parse(out).hookSpecificOutput.additionalContext, /most important memories from every project/);
 });
 
 test('a cached digest is re-used on compact and recent resume/clear without calling the API', async () => {
   let now = 1_000_000;
   const ctx = testCtx({ now: () => now });
   const cwd = project();
-  const first = fakeClient({ find_memory: SAMPLE_MEMORIES });
+  const first = fakeClient({ start_context: SAMPLE_PACK });
   const out1 = await runHook('session-start', JSON.stringify({ session_id: 'a', cwd, source: 'startup' }),
     { ctx, clientFactory: first.factory });
   assert.equal(first.charged(), 1);
 
   for (const [sid, source] of [['a', 'compact'], ['b', 'resume'], ['c', 'clear']]) {
-    const again = fakeClient({ find_memory: SAMPLE_MEMORIES });
+    const again = fakeClient({ start_context: SAMPLE_PACK });
     const out = await runHook('session-start', JSON.stringify({ session_id: sid, cwd, source }),
       { ctx, clientFactory: again.factory });
     assert.equal(again.calls.length, 0, `${source} must not call the API`);
@@ -73,7 +94,7 @@ test('a cached digest is re-used on compact and recent resume/clear without call
 
   // An old cache is refreshed on resume.
   now += CACHE_TTL_MS + 1;
-  const late = fakeClient({ find_memory: SAMPLE_MEMORIES });
+  const late = fakeClient({ start_context: SAMPLE_PACK });
   await runHook('session-start', JSON.stringify({ session_id: 'd', cwd, source: 'resume' }), { ctx, clientFactory: late.factory });
   assert.equal(late.charged(), 1);
 });
@@ -81,7 +102,7 @@ test('a cached digest is re-used on compact and recent resume/clear without call
 test('no key, or a demo key, means no API call', async () => {
   for (const key of [null, 'mem_7bc3decac803_FAKEdemoFAKEdemoFAKEdemo']) {
     const ctx = testCtx({ key });
-    const fake = fakeClient({ find_memory: SAMPLE_MEMORIES });
+    const fake = fakeClient({ start_context: SAMPLE_PACK });
     const out = await runHook('session-start', JSON.stringify({ session_id: 's', cwd: project() }), { ctx, clientFactory: fake.factory });
     assert.equal(out, '');
     assert.equal(fake.calls.length, 0);
@@ -138,7 +159,7 @@ test('credit caps: default 2 charged calls per session, prompt recall at most 1 
   const ctx = testCtx();
   const cwd = project();
   const transcript = writeTranscript(tmpDir(), LONG_SESSION);
-  const fake = fakeClient({ find_memory: SAMPLE_MEMORIES, get_balance: { billing: 'on', actions: 10, credits: 5 } });
+  const fake = fakeClient({ start_context: SAMPLE_PACK, find_memory: SAMPLE_MEMORIES, get_balance: { billing: 'on', actions: 10, credits: 5 } });
   const deps = { ctx, clientFactory: fake.factory };
   const start = (source) => runHook('session-start', JSON.stringify({ session_id: 'cap', cwd, source }), deps);
   const prompt = (text) => runHook('user-prompt', JSON.stringify({ session_id: 'cap', cwd, prompt: text }), deps);
@@ -165,7 +186,7 @@ test('credit caps: default 2 charged calls per session, prompt recall at most 1 
 
 test('hooks never throw and print nothing on errors', async () => {
   const ctx = testCtx();
-  const broken = fakeClient({ find_memory: new Error(`boom ${FAKE_KEY}`) });
+  const broken = fakeClient({ start_context: new Error(`boom ${FAKE_KEY}`) });
   const errors = [];
   const deps = { ctx, clientFactory: broken.factory, onError: (m) => errors.push(m) };
   assert.equal(await runHook('session-start', '{not json', deps), '');
@@ -177,10 +198,10 @@ test('hooks never throw and print nothing on errors', async () => {
 
 // ---------- Memoria projects ----------
 
-test('MEMORIA_PROJECT overrides the folder for find and save (topic stays project/<folder>)', async () => {
+test('MEMORIA_PROJECT overrides the folder for start, find and save (topic stays project/<folder>)', async () => {
   const ctx = testCtx({ env: { MEMORIA_PROJECT: 'Shared Work' } });
   const cwd = project();
-  const fake = fakeClient({ find_memory: SAMPLE_MEMORIES, save_memory: { memory_id: 'x' } });
+  const fake = fakeClient({ start_context: SAMPLE_PACK, find_memory: SAMPLE_MEMORIES, save_memory: { memory_id: 'x' } });
   const deps = { ctx, clientFactory: fake.factory };
   await runHook('session-start', JSON.stringify({ session_id: 'o', cwd, source: 'startup' }), deps);
   await runHook('user-prompt', JSON.stringify({ session_id: 'o', cwd,
@@ -189,7 +210,7 @@ test('MEMORIA_PROJECT overrides the folder for find and save (topic stays projec
   await runHook('session-end', JSON.stringify({ session_id: 'o', cwd, transcript_path: transcript }), deps);
   const charged = fake.calls.filter((c) => c.name !== 'get_balance');
   assert.deepEqual(charged.map((c) => [c.name, c.args.project]),
-    [['find_memory', 'shared-work'], ['find_memory', 'shared-work'], ['save_memory', 'shared-work']]);
+    [['start_context', 'shared-work'], ['find_memory', 'shared-work'], ['save_memory', 'shared-work']]);
   assert.equal(charged[2].args.topic, 'project/demo-app');
   assert.equal(fake.charged(), 3); // the same budget as before: no extra calls
 });
@@ -222,21 +243,21 @@ test('slugify: "My Repo!" becomes "my-repo"; too short or empty means no project
   const ctx = testCtx();
   const dir = path.join(tmpDir(), 'My Repo!');
   fs.mkdirSync(dir);
-  const fake = fakeClient({ find_memory: SAMPLE_MEMORIES });
+  const fake = fakeClient({ start_context: SAMPLE_PACK });
   await runHook('session-start', JSON.stringify({ session_id: 's', cwd: dir }), { ctx, clientFactory: fake.factory });
   assert.equal(fake.calls[0].args.project, 'my-repo');
 });
 
-test('no project at home: list_memories at start, and the save sends no project', async () => {
+test('no project at home: start_context for every project, and the save sends no project', async () => {
   const ctx = testCtx();
   assert.equal(resolveProject(ctx, ctx.home), '');
-  const fake = fakeClient({ list_memories: SAMPLE_MEMORIES, save_memory: { memory_id: 'x' } });
+  const fake = fakeClient({ start_context: SAMPLE_PACK, save_memory: { memory_id: 'x' } });
   const deps = { ctx, clientFactory: fake.factory };
   await runHook('session-start', JSON.stringify({ session_id: 'h', cwd: ctx.home }), deps);
   const transcript = writeTranscript(tmpDir(), LONG_SESSION);
   await runHook('session-end', JSON.stringify({ session_id: 'h', cwd: ctx.home, transcript_path: transcript }), deps);
   const [start, save] = fake.calls.filter((c) => c.name !== 'get_balance');
-  assert.equal(start.name, 'list_memories');
+  assert.equal(start.name, 'start_context');
   assert.ok(!('project' in start.args));
   assert.equal(save.name, 'save_memory');
   assert.equal(save.args.topic, 'project/home');

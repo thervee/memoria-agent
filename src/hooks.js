@@ -1,6 +1,6 @@
-// Claude Code hooks. Credit budget per session (a search costs 1 action; a save costs 1 action,
-// or 2 above 1,000 characters, and the session summary is at most NOTE_MAX = 1,000 characters):
-//   SessionStart  at most 1 recall (find_memory OR list_memories), cached per project
+// Claude Code hooks. Credit budget per session (start_context and a search cost 1 action each;
+// a save costs 1 action, or 2 above 1,000 characters, and the session summary is at most NOTE_MAX = 1,000 characters):
+//   SessionStart  at most 1 start_context, cached per project
 //   SessionEnd    at most 1 save_memory, never twice for the same session_id
 //   UserPromptSubmit (opt-in) at most promptRecallMax extra find_memory (default 1)
 // get_balance is free. A hook never throws to its caller and never prints secrets.
@@ -139,9 +139,11 @@ export function formatDigest({ heading, memories, balance, secrets }) {
   const notes = memories.map((m) => {
     const verified = m.verification === 'verified' ? 'verified' : 'NOT verified';
     const stale = m.stale ? ', stale' : '';
+    const policy = Array.isArray(m.included_because) && m.included_because.includes('active_policy')
+      ? ', active policy' : '';
     const topic = withoutMarkers(m.topic || 'no topic');
     const note = clip(withoutMarkers(m.note || ''), 450);
-    return scrub(`- [${topic}] ${note} (${verified}${stale})`, secrets);
+    return scrub(`- [${topic}] ${note} (${verified}${stale}${policy})`, secrets);
   });
   const head = [scrub(heading, secrets), NOTES_START];
   const tail = [];
@@ -177,6 +179,11 @@ function defaultClientFactory(settings) {
 
 // ---------- the hooks ----------
 
+// Memoria tells every agent to call start_context once per session. The hook has just done
+// that, so it says so: otherwise the agent would call it again and pay twice.
+export const ALREADY_STARTED = 'start_context was already called for this session, so don\'t call it again. '
+  + 'Call find_memory later, only when you need something specific that isn\'t here.';
+
 async function sessionStart(ctx, input, deps) {
   const settings = resolveSettings(ctx);
   if (!settings.usable) return '';
@@ -200,21 +207,12 @@ async function sessionStart(ctx, input, deps) {
 
   const secrets = [settings.apiKey];
   const slug = resolveProject(ctx, cwd);
-  const project = projectName(ctx, cwd) || slug;
-  const title = (input.session_title || input.title || '').trim();
   const client = deps.clientFactory(settings);
   try {
-    let memories;
-    let heading;
-    if (project) {
-      const query = scrub(clip(`What do we know about the ${project} project? ${title}`, 200), secrets);
-      const args = { query, limit: 5, ...(slug ? { project: slug } : {}) };
-      memories = memoriesOf(await client.callTool('find_memory', args));
-      heading = `Memoria: what you saved before about "${project}":`;
-    } else {
-      memories = memoriesOf(await client.callTool('list_memories', { limit: 8 }));
-      heading = 'Memoria: your most recent memories:';
-    }
+    // Without a project, start_context includes every project.
+    const memories = memoriesOf(await client.callTool('start_context', slug ? { project: slug } : {}));
+    const where = slug ? `for the project "${slug}"` : 'from every project';
+    const heading = `Memoria: your most important memories ${where}. ${ALREADY_STARTED}`;
     let balance = null;
     if (memories.length) {
       try {
@@ -223,7 +221,8 @@ async function sessionStart(ctx, input, deps) {
         balance = null;
       }
     }
-    const text = formatDigest({ heading, memories, balance, secrets });
+    const text = formatDigest({ heading, memories, balance, secrets })
+      || `Memoria: no memories ${slug ? where : 'in any project'} yet. ${ALREADY_STARTED}`;
     writeCache(ctx, cwd, text);
     return output('SessionStart', text);
   } finally {

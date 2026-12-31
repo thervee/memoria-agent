@@ -65,7 +65,7 @@ test('the real session-start hook frames the notes the same way', async () => {
   const cwd = path.join(tmpDir(), 'demo-app');
   fs.mkdirSync(cwd);
   const fake = fakeClient({
-    find_memory: [{ topic: 'project/demo-app', note: evil, verification: 'verified' }],
+    start_context: { memories: [{ topic: 'project/demo-app', note: evil, verification: 'verified' }] },
     get_balance: BALANCE,
   });
   const out = await runHook('session-start', JSON.stringify({ session_id: 's', cwd, source: 'startup' }),
